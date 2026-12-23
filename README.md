@@ -15,6 +15,7 @@ the store or the memory directly: those listen on the machine only. The gateway
 - serves the **web app** (PWA) if you give it the folder.
 
 Apache-2.0. Part of [Airanis](https://github.com/airanis).
+What comes next: the [roadmap](https://github.com/Airanis/harness/blob/main/ROADMAP.md).
 
 ## Quick start
 
