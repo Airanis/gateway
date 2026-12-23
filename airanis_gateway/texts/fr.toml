@@ -1,0 +1,15 @@
+[auth]
+required = "Connexion requise."
+invalid_token = "Jeton invalide ou expiré : reconnecte-toi."
+mfa_required = "Double authentification requise : reconnecte-toi."
+denied = "Ce compte n'a pas accès à l'assistant."
+
+[route]
+not_found = "Introuvable."
+forbidden = "Pas disponible pour ce compte."
+too_large = "Requête trop volumineuse."
+bad_memory = "Nom de mémoire invalide."
+upstream_down = "Service indisponible, réessaie dans un instant."
+
+[updates]
+none = "Aucune mise à jour publiée."

@@ -1,0 +1,15 @@
+# Example: the gateway next to the other Airanis services, behind a reverse proxy that terminates TLS.
+services:
+  gateway:
+    build: .
+    image: airanis-gateway:latest
+    restart: unless-stopped
+    network_mode: host                  # reaches the services on 127.0.0.1; listens on 127.0.0.1:8780
+    environment:
+      - AIRANIS_GATEWAY_HOST=127.0.0.1
+      - AIRANIS_TOKEN=${AIRANIS_TOKEN}              # harness token
+      - AIRANIS_STORE_TOKEN=${AIRANIS_STORE_TOKEN}
+      - AIRANIS_PROXY_SECRET=${AIRANIS_PROXY_SECRET}  # only with [forward_auth] enabled
+    volumes:
+      - ./gateway.toml:/app/gateway.toml:ro
+      # - ./web:/app/web:ro             # the web app, with [static] dir = "/app/web"

@@ -1,0 +1,17 @@
+# Messages the gateway shows to people. Copy a key into your own <lang>.toml ([texts] dirs) to change it.
+
+[auth]
+required = "Sign-in required."
+invalid_token = "Invalid or expired token: sign in again."
+mfa_required = "Two-factor authentication required: sign in again."
+denied = "This account has no access to the assistant."
+
+[route]
+not_found = "Not found."
+forbidden = "Not available for this account."
+too_large = "Request too large."
+bad_memory = "Invalid memory name."
+upstream_down = "Service unavailable, try again shortly."
+
+[updates]
+none = "No update is published."

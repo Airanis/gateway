@@ -1,0 +1,173 @@
+"""Configuration: gateway.toml (path in AIRANIS_GATEWAY_CONFIG), then environment variables, which win.
+
+See gateway.example.toml for every key.
+"""
+from __future__ import annotations
+
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+PROFILES = ("admin", "user", "child")
+
+
+@dataclass
+class OidcConfig:
+    issuer: str = ""                                 # e.g. "https://auth.example.org"; empty = no OIDC tokens
+    audiences: list[str] = field(default_factory=list)   # client ids whose tokens are accepted
+    jwks_url: str = ""                               # default: <issuer>/jwks.json (Authelia)
+    algorithms: list[str] = field(default_factory=lambda: ["RS256"])
+    username_claim: str = "preferred_username"
+    name_claim: str = "name"
+    groups_claim: str = "groups"
+
+
+@dataclass
+class ForwardAuthConfig:
+    """Browser sessions already checked by the reverse proxy (Authelia forward_auth). Trusted only together with a
+    secret header that the proxy strips from incoming requests and sets itself, and never with an Authorization
+    header."""
+    enabled: bool = False
+    secret: str = ""                                 # from the environment variable named by secret_env
+    secret_header: str = "X-Airanis-Proxy-Secret"
+    user_header: str = "Remote-User"
+    name_header: str = "Remote-Name"
+    groups_header: str = "Remote-Groups"
+
+
+@dataclass
+class ProfileRules:
+    admin_groups: list[str] = field(default_factory=lambda: ["admins"])
+    child_groups: list[str] = field(default_factory=list)
+    admin_mfa: bool = True                           # admin tokens must show a second factor in "amr"
+    mfa_methods: list[str] = field(default_factory=lambda: ["otp", "mfa", "hwk", "swk"])
+    mfa_exempt_groups: list[str] = field(default_factory=list)   # test accounts: admins without a second factor
+    # Groups refused everywhere (a guest account that only opens a site behind the same provider, such as the
+    # published pages): their members get no profile, whatever token they show.
+    denied_groups: list[str] = field(default_factory=list)
+
+
+@dataclass
+class AppSettings:
+    """What a generic app (one APK for any installation) reads from the gateway: how to sign in first (GET
+    /app/sign-in, public, only when generic is on), then the rest once signed in (GET /app/config). The issuer and
+    the profiles' groups come from [oidc] and [profiles]."""
+    generic: bool = False                            # off: /app/sign-in and /app/config answer 404 (no generic app)
+    name: str = ""                                   # the installation's name, shown on the app's server screen
+    client_id: str = ""                              # the apps' OIDC client; default: the first of [oidc] audiences
+    device_client_id: str = ""                       # sign-in with a code (a TV); empty = client_id
+    scopes: str = "openid profile email groups offline_access"
+    memory_name: str = "chat"
+    documents_memory: str = "documents"
+    settings_tab: str = ""                           # a tab of Settings the server describes (title, gateway path)
+    settings_path: str = ""
+    coloured_icons: bool = False
+    # Package of [updates] android_apk: an app offers that APK as an update only when it is its own package (a
+    # generic app never installs another one beside itself).
+    android_package: str = ""
+
+
+@dataclass
+class Route:
+    name: str
+    prefix: str                                      # public path prefix, e.g. "/api/harness"
+    upstream: str                                    # internal base URL, e.g. "http://127.0.0.1:8760"
+    token: str = ""                                  # service bearer token (from token_env)
+    profiles: list[str] = field(default_factory=lambda: ["admin", "user"])
+    allow: list[str] = field(default_factory=list)   # regular expressions on the path after the prefix; empty = all
+    child_allow: list[str] = field(default_factory=list)  # narrower list for the child profile; empty = same as allow
+    scope_memories: bool = False                     # give each user their own memory names (body and path)
+    anonymous: bool = False                          # reachable without signing in (no identity is sent)
+
+    def __post_init__(self) -> None:
+        self.prefix = "/" + self.prefix.strip("/")
+        self.upstream = self.upstream.rstrip("/")
+        self._allow = [re.compile(p) for p in self.allow]
+        self._child_allow = [re.compile(p) for p in self.child_allow]
+        unknown = set(self.profiles) - set(PROFILES)
+        if unknown:
+            raise ValueError(f"route {self.name}: unknown profiles {sorted(unknown)}")
+
+    def permits(self, profile: str, subpath: str) -> bool:
+        if profile not in self.profiles:
+            return False
+        rules = self._child_allow if profile == "child" and self._child_allow else self._allow
+        return not rules or any(r.search(subpath) for r in rules)
+
+
+@dataclass
+class Config:
+    host: str = "127.0.0.1"
+    port: int = 8780
+    user_id_prefix: str = ""                         # e.g. "authelia:" -> user ids "authelia:alice"
+    oidc: OidcConfig = field(default_factory=OidcConfig)
+    forward_auth: ForwardAuthConfig = field(default_factory=ForwardAuthConfig)
+    profiles: ProfileRules = field(default_factory=ProfileRules)
+    app: AppSettings = field(default_factory=AppSettings)
+    user_header: str = "X-Airanis-User"
+    profile_header: str = "X-Airanis-Profile"
+    name_header: str = "X-Airanis-User-Name"
+    groups_header: str = "X-Airanis-Groups"          # comma-separated, each one URL-encoded
+    routes: list[Route] = field(default_factory=list)
+    static_dir: str = ""                             # the web app (PWA), served at /
+    android_apk: str = ""                            # APK offered as an update to the Android app (see updates.py)
+    models: dict = field(default_factory=dict)       # [updates.models] name = file: models the apps download once (vosk-fr…)
+    android_apps: dict = field(default_factory=dict) # other apps of the same gateway: name -> APK (/app/android/<name>)
+    shared_memory_groups: list[str] = field(default_factory=list)   # groups with a memory all their members share
+    max_body_bytes: int = 64 * 1024 * 1024
+    timeout: float = 7200.0
+    lang: str = ""
+    texts_dirs: list[str] = field(default_factory=list)
+    extensions: list[str] = field(default_factory=list)          # modules defining EXTENSION (extensions.py)
+    extension_path: list[str] = field(default_factory=list)      # folders added to the import path for them
+    extension_settings: dict = field(default_factory=dict)       # [extensions.<name>] tables
+
+
+def load(path: str | None = None, env: dict | None = None) -> Config:
+    env = os.environ if env is None else env
+    path = path or env.get("AIRANIS_GATEWAY_CONFIG", "gateway.toml")
+    data = tomllib.loads(Path(path).read_text()) if Path(path).is_file() else {}
+    server, identity = data.get("server", {}), data.get("identity", {})
+    fa = dict(data.get("forward_auth", {}))
+    secret_env = fa.pop("secret_env", "AIRANIS_PROXY_SECRET")
+    headers, texts = data.get("headers", {}), data.get("texts", {})
+    cfg = Config(
+        host=server.get("host", Config.host),
+        port=int(server.get("port", Config.port)),
+        max_body_bytes=int(server.get("max_body_bytes", Config.max_body_bytes)),
+        timeout=float(server.get("timeout", Config.timeout)),
+        static_dir=data.get("static", {}).get("dir", ""),
+        android_apk=data.get("updates", {}).get("android_apk", ""),
+        android_apps=dict(data.get("updates", {}).get("apps", {})),
+        models=dict(data.get("updates", {}).get("models", {})),
+        user_id_prefix=identity.get("user_id_prefix", ""),
+        oidc=OidcConfig(**data.get("oidc", {})),
+        forward_auth=ForwardAuthConfig(**fa, secret=env.get(secret_env, "")),
+        profiles=ProfileRules(**data.get("profiles", {})),
+        app=AppSettings(**data.get("app", {})),
+        user_header=headers.get("user", Config.user_header),
+        profile_header=headers.get("profile", Config.profile_header),
+        name_header=headers.get("name", Config.name_header),
+        groups_header=headers.get("groups", Config.groups_header),
+        lang=texts.get("lang", ""),
+        texts_dirs=list(texts.get("dirs", [])),
+        shared_memory_groups=list(data.get("memory", {}).get("shared_groups", [])),
+        extensions=list(data.get("extensions", {}).get("enabled", [])),
+        extension_path=list(data.get("extensions", {}).get("path", [])),
+        extension_settings={k: v for k, v in data.get("extensions", {}).items() if isinstance(v, dict)},
+    )
+    for name, r in data.get("routes", {}).items():
+        r = dict(r)
+        token_env = r.pop("token_env", "")
+        cfg.routes.append(Route(name=name, **r, token=env.get(token_env, "") if token_env else ""))
+    # Longest prefix first, so "/api/store/x" never falls into "/api".
+    cfg.routes.sort(key=lambda r: len(r.prefix), reverse=True)
+    if env.get("AIRANIS_GATEWAY_HOST"):
+        cfg.host = env["AIRANIS_GATEWAY_HOST"]
+    if env.get("AIRANIS_GATEWAY_PORT"):
+        cfg.port = int(env["AIRANIS_GATEWAY_PORT"])
+    if cfg.forward_auth.enabled and len(cfg.forward_auth.secret) < 24:
+        raise ValueError(f"forward_auth is enabled but {secret_env} is missing or shorter than 24 characters")
+    return cfg

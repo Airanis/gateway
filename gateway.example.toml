@@ -1,0 +1,116 @@
+# Airanis Gateway: copy to gateway.toml. Secrets never go here: only the names of environment variables.
+
+[server]
+host = "127.0.0.1"
+port = 8780
+max_body_bytes = 67108864               # 64 MiB
+timeout = 7200                          # seconds; long answers and uploads
+
+[identity]
+user_id_prefix = "authelia:"            # user ids become "authelia:alice", the same for apps and browser sessions
+
+# Apps sign in with OpenID Connect and send "Authorization: Bearer <token>".
+[oidc]
+issuer = "https://auth.example.org"     # Authelia, Keycloak, authentik…
+audiences = ["airanis-android", "airanis-web"]   # the client ids of your apps
+# Sign-in with a code (a TV, Android app's oidc.device_client_id): if it is a client of its own, list it here too, and
+# allow it the grant urn:ietf:params:oauth:grant-type:device_code in the provider.
+# jwks_url = ""                         # default: <issuer>/jwks.json (Authelia); Keycloak: <issuer>/protocol/openid-connect/certs
+algorithms = ["RS256"]                  # asymmetric only: HS*, "none" are always refused
+username_claim = "preferred_username"
+name_claim = "name"
+groups_claim = "groups"
+
+# Browser sessions checked by the reverse proxy (e.g. Caddy forward_auth to Authelia). The proxy must strip
+# secret_header from incoming requests and set it itself; a request with an Authorization header is judged on its
+# token alone.
+[forward_auth]
+enabled = false
+secret_env = "AIRANIS_PROXY_SECRET"     # at least 24 characters
+secret_header = "X-Airanis-Proxy-Secret"
+user_header = "Remote-User"
+name_header = "Remote-Name"
+groups_header = "Remote-Groups"
+
+# Profiles come from the provider's groups only: admin first, then child, otherwise user.
+[profiles]
+admin_groups = ["admins"]
+child_groups = []                       # e.g. ["kids"]
+admin_mfa = true                        # admin tokens must carry a second factor in "amr" (otp, mfa, hwk, swk)
+# denied_groups = ["guests"]             # refused everywhere: accounts that only open the published pages
+
+# Identity headers sent to the services (they trust them because only the gateway holds their tokens).
+[headers]
+user = "X-Airanis-User"
+profile = "X-Airanis-Profile"
+name = "X-Airanis-User-Name"           # percent-encoded UTF-8
+groups = "X-Airanis-Groups"            # the identity provider's groups, comma-separated, each percent-encoded
+
+# Routes: public prefix -> internal service. "allow" and "child_allow" are regular expressions on the path after
+# the prefix (empty = everything). scope_memories gives each user their own memory names.
+[routes.harness]
+prefix = "/api/harness"
+upstream = "http://127.0.0.1:8760"
+token_env = "AIRANIS_TOKEN"
+profiles = ["admin", "user", "child"]
+# A child reaches the chat, the assistant's name and the mini-apps without code (/ask, /tool_call, /miniapps): the harness
+# still offers them only the tool groups open to the child profile.
+child_allow = ["^/chat$", "^/tools$", "^/models$", "^/assistant$", "^/ask$", "^/tool_call$",
+               "^/miniapps/(layout|[A-Za-z0-9_~-]+/night)$"]
+scope_memories = true
+
+[routes.store]
+prefix = "/api/store"
+upstream = "http://127.0.0.1:8770"
+token_env = "AIRANIS_STORE_TOKEN"
+profiles = ["admin", "user", "child"]
+
+[memory]
+# Groups (from the identity provider) whose members share a memory: the apps name it "group.<group>.<name>".
+shared_groups = []                      # e.g. ["family"]
+
+[routes.memory]
+prefix = "/api/memory"
+upstream = "http://127.0.0.1:8750"
+profiles = ["admin", "user"]
+allow = ["^/memories/[^/]+(/.*)?$"]     # one memory at a time: never the list of everyone's memories
+scope_memories = true
+
+[static]
+dir = ""                                # the web app (PWA), served at /
+
+[updates]
+# The Android app offers this APK as an update when its versionCode is higher than the installed one
+# (GET /app/android/version and /app/android/apk, for every signed-in person). Publish by copying over the file.
+android_apk = ""                        # e.g. "/updates/app.apk"
+# Other apps built from the same project (updates.path=/app/android/<name> in their airanis.properties):
+#apps = { "kids" = "/updates/kids.apk" }
+# Models the apps download once: the wake word's speech model, the phone's own language model (offline answers).
+#models = { "vosk-fr" = "/models/vosk-model-small-fr-0.22.zip", "phone-llm" = "/models/gemma-3n-E4B-it-int4.task" }
+
+# What a generic app reads: the person types this gateway's address (or scans it as a QR code), the app asks
+# GET /app/sign-in (public: the issuer and the client only), signs in, then reads the rest at GET /app/config (signed-in
+# people only). The issuer and the profiles come from above.
+[app]
+generic = false                         # on: /app/sign-in and /app/config answer, so a generic app can connect
+name = ""                               # e.g. "Martin household"
+# client_id = ""                        # default: the first of [oidc] audiences; the app signs in with its own
+#                                        redirect URI (<its package>://oauth2redirect): allow it in the provider.
+# device_client_id = ""
+# memory_name = "chat"
+# documents_memory = "documents"
+# settings_tab = ""                     # a tab of Settings the server describes: its title…
+# settings_path = ""                    # …and its gateway path
+# coloured_icons = false
+# android_package = ""                  # package of [updates] android_apk (only an app of that package updates from it)
+
+[texts]
+lang = "en"                             # messages shown to people: airanis_gateway/texts/<lang>.toml (en, fr)
+# dirs = ["/etc/airanis/texts"]
+
+# Routes of your own (airanis_gateway/extensions.py): modules defining EXTENSION, and their settings.
+# [extensions]
+# enabled = ["hello_extension"]
+# path = ["extensions"]
+# [extensions.hello]
+# greeting = "Bonjour"
