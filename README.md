@@ -27,6 +27,9 @@ curl -H "Authorization: Bearer $ID_TOKEN" http://127.0.0.1:8780/auth/me
 
 Put a TLS reverse proxy (Caddy, nginx, Traefik) in front; the gateway itself listens on 127.0.0.1.
 
+Ready-made Docker image: `ghcr.io/airanis/gateway:0.1` (amd64, arm64); see `docker-compose.example.yml`. A whole
+home server, step by step: [airanis.org/install-server.html](https://airanis.org/install-server.html).
+
 ## Security model
 
 - **Tokens**: signature checked against the provider's JWKS (cached 5 minutes), issuer, audience, expiry and
