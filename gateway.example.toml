@@ -59,6 +59,14 @@ child_allow = ["^/chat$", "^/tools$", "^/models$", "^/assistant$", "^/ask$", "^/
                "^/miniapps/(layout|[A-Za-z0-9_~-]+/night)$"]
 scope_memories = true
 
+# Where the sign-in page of a service a person adds sends the browser back (harness.toml, [connections] public_url =
+# "https://<this gateway>/api/connections/callback"). Without sign-in: the browser holds none; the harness only takes an
+# answer it is waiting for. Only with [connections] on.
+# [routes.connections]
+# prefix = "/api/connections/callback"
+# upstream = "http://127.0.0.1:8760/connections/callback"
+# anonymous = true
+
 [routes.store]
 prefix = "/api/store"
 upstream = "http://127.0.0.1:8770"
