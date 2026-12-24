@@ -28,6 +28,7 @@ from . import config as config_mod
 from . import extensions as extensions_mod
 from .auth import Authenticator, Identity, KeySource
 from .config import Config, Route
+from .limits import Limiter, Refusal
 from .texts import T
 from .updates import Apk
 
@@ -79,12 +80,14 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
     T.configure(cfg.lang or None, cfg.texts_dirs or None)
     auth = Authenticator(cfg, keys)
     clients: dict[str, httpx.AsyncClient] = {}
+    limiter = Limiter(cfg.limits, cfg.limits_state, cfg.limits_timezone)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         yield
         for client in clients.values():
             await client.aclose()
+        limiter.close()
 
     app = FastAPI(title="Airanis Gateway", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -135,6 +138,12 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
         return {"id": who.user_id, "username": who.username, "name": who.name, "profile": who.profile,
                 "groups": who.groups,
                 "shared_memories": [g for g in who.groups if g in cfg.shared_memory_groups]}
+
+    @app.get("/auth/limits")
+    async def my_limits(request: Request) -> dict:
+        """The limits that apply to the caller, and what they used of their quotas."""
+        who = auth(request)
+        return {"limits": limiter.state(who.user_id, who.profile)}
 
     apks = {"": Apk(cfg.android_apk)} if cfg.android_apk else {}
     apks.update({name: Apk(path) for name, path in cfg.android_apps.items() if path})
@@ -224,7 +233,7 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
         if route is None:
             return static(path) if request.method in ("GET", "HEAD") else JSONResponse(
                 {"detail": T("route.not_found")}, 404)
-        subpath = path[len(route.prefix):] or "/"
+        subpath = subpath_asked = path[len(route.prefix):] or "/"
         who: Identity | None = None if route.anonymous else auth(request)
         if who is not None and not route.permits(who.profile, subpath):
             logger.warning("refused %s %s for %s (%s)", request.method, path, who.user_id, who.profile)
@@ -240,6 +249,13 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
                                          f"{scoped_memory(who.user_id, m.group(2), who.groups, cfg.shared_memory_groups)}",
                                          subpath)
             body = scope_body(body, who)
+        # Counted last: what was refused above costs nothing. Without sign-in, the address that asks is counted.
+        taken = limiter.take(who.user_id if who else f"address:{request.client.host if request.client else ''}",
+                             who.profile if who else "", route.name, subpath_asked, request.method)
+        if isinstance(taken, Refusal):
+            logger.warning("limit reached (%s) on %s for %s", taken.kind, route.name, who.user_id if who else "anonymous")
+            return JSONResponse({"detail": T(f"limits.{taken.kind}", limit=taken.limit), "retry_after": taken.retry_after},
+                                429, headers={"Retry-After": str(taken.retry_after)})
         headers = {k: request.headers[k] for k in FORWARD_REQUEST if k in request.headers}
         if route.token:
             headers["Authorization"] = f"Bearer {route.token}"
@@ -253,6 +269,7 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
             upstream = await client().send(client().build_request(request.method, url, headers=headers,
                                                                   content=body or None), stream=True)
         except httpx.HTTPError as exc:
+            limiter.give_back(taken)
             logger.warning("route %s unreachable: %s", route.name, type(exc).__name__)
             raise HTTPException(502, T("route.upstream_down")) from exc
         out_headers = {k: v for k, v in upstream.headers.items() if k.lower() not in DROP_RESPONSE}

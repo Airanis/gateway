@@ -13,5 +13,10 @@ too_large = "Request too large."
 bad_memory = "Invalid memory name."
 upstream_down = "Service unavailable, try again shortly."
 
+[limits]
+minute = "Too many requests at once ($limit a minute): try again in a moment."
+day = "Today's limit is reached ($limit requests). It starts again at midnight."
+month = "This month's limit is reached ($limit requests). It starts again on the 1st."
+
 [updates]
 none = "No update is published."

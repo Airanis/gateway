@@ -46,7 +46,30 @@ home server, step by step: [airanis.org/install-server.html](https://airanis.org
 - **Paths**: `.` and `..` segments are refused, routes match by longest prefix, and `allow` / `child_allow`
   narrow each route. With `scope_memories`, memory names are validated and prefixed, so nobody can name someone
   else's memory, and the memory route only allows one memory at a time (no listing, no wipe).
-- **Limits**: request bodies over `max_body_bytes` are refused; the API documentation pages are off.
+- **Sizes**: request bodies over `max_body_bytes` are refused; the API documentation pages are off.
+
+## Limits and quotas
+
+None by default. `[[limits.rules]]` sets, for each person, `per_minute`, `per_day` and `per_month` on a route, some of
+its paths, some profiles (all of them when left out):
+
+```toml
+[limits]
+state = "/data/limits.sqlite3"          # a folder the gateway may write in (a volume, with Docker)
+timezone = "Europe/Paris"
+[[limits.rules]]
+name = "answers"
+route = "harness"
+paths = ["^/chat$", "^/ask$"]
+profiles = ["user", "child"]
+per_minute = 10
+per_day = 200
+```
+
+Over a limit the answer is `429` with `Retry-After` and a sentence (`detail`) the apps show as it is. A refused request
+and one whose service cannot be reached use up nothing. `GET /auth/limits` tells the caller where they stand. The file
+holds counts only. On an `anonymous` route the address is counted: behind a proxy, that is the proxy's, so everyone
+together. Extensions' own routes are not limited.
 
 ## Extensions: routes of your own
 

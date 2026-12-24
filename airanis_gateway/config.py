@@ -10,6 +10,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .limits import Rule
+
 PROFILES = ("admin", "user", "child")
 
 
@@ -116,6 +118,9 @@ class Config:
     models: dict = field(default_factory=dict)       # [updates.models] name = file: models the apps download once (vosk-fr…)
     android_apps: dict = field(default_factory=dict) # other apps of the same gateway: name -> APK (/app/android/<name>)
     shared_memory_groups: list[str] = field(default_factory=list)   # groups with a memory all their members share
+    limits: list[Rule] = field(default_factory=list)     # [[limits.rules]] (limits.py)
+    limits_state: str = ""                           # SQLite file of the daily and monthly counts
+    limits_timezone: str = ""                        # e.g. "Europe/Paris"; empty = the machine's
     max_body_bytes: int = 64 * 1024 * 1024
     timeout: float = 7200.0
     lang: str = ""
@@ -162,6 +167,14 @@ def load(path: str | None = None, env: dict | None = None) -> Config:
         r = dict(r)
         token_env = r.pop("token_env", "")
         cfg.routes.append(Route(name=name, **r, token=env.get(token_env, "") if token_env else ""))
+    limits = data.get("limits", {})
+    cfg.limits = [Rule(**{"name": f"rule-{i + 1}", **r}) for i, r in enumerate(limits.get("rules", []))]
+    cfg.limits_state, cfg.limits_timezone = limits.get("state", ""), limits.get("timezone", "")
+    for rule in cfg.limits:
+        if rule.route and rule.route not in {r.name for r in cfg.routes}:
+            raise ValueError(f"limit {rule.name}: unknown route {rule.route}")
+        if set(rule.profiles) - set(PROFILES):
+            raise ValueError(f"limit {rule.name}: unknown profiles {sorted(set(rule.profiles) - set(PROFILES))}")
     # Longest prefix first, so "/api/store/x" never falls into "/api".
     cfg.routes.sort(key=lambda r: len(r.prefix), reverse=True)
     if env.get("AIRANIS_GATEWAY_HOST"):

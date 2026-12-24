@@ -76,6 +76,24 @@ profiles = ["admin", "user"]
 allow = ["^/memories/[^/]+(/.*)?$"]     # one memory at a time: never the list of everyone's memories
 scope_memories = true
 
+# Limits and quotas, for each person. None by default. Every rule that matches a request counts it; when one is used up
+# the answer is 429, with Retry-After and a sentence the apps show. The person's own state: GET /auth/limits.
+[limits]
+state = ""                              # e.g. "/data/limits.sqlite3": daily and monthly counts survive a restart
+timezone = ""                           # e.g. "Europe/Paris", for midnight; default: the machine's
+# [[limits.rules]]
+# name = "answers"                      # its name in the counts: renaming it starts them again
+# route = "harness"                     # default: every route
+# paths = ["^/chat$", "^/ask$"]         # after the prefix; default: every path
+# methods = ["POST"]                    # default: every method
+# profiles = ["user", "child"]          # default: everyone, administrators too
+# per_minute = 10
+# per_day = 200
+# per_month = 3000
+# [[limits.rules]]                      # a guard against a runaway client: well above what the apps ask
+# name = "everything"
+# per_minute = 600
+
 [static]
 dir = ""                                # the web app (PWA), served at /
 
