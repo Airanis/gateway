@@ -2,17 +2,23 @@
 
 The minute is a sliding window kept in memory; quotas are counted in a small SQLite file (`state`), so that they
 survive a restart. Only counters are written: a rule, a person's id, a period, a number.
+
+Administrators may change the rules from the apps (GET, PUT, DELETE /admin/limits): theirs are kept in a JSON file
+(`settings`, by default limits.json beside `state`) and replace those of gateway.toml, until they go back to them.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import math
+import os
 import re
 import sqlite3
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -63,16 +69,27 @@ class Taken:
 
 class Limiter:
     def __init__(self, rules: list[Rule], state: str = "", zone: str = "", clock=time.time):
-        names = [r.name for r in rules]
-        if len(set(names)) != len(names):
-            raise ValueError("limits: two rules have the same name")
-        self.rules, self.clock = rules, clock
+        self.clock, self.state_file = clock, state
         self.zone: tzinfo | None = ZoneInfo(zone) if zone else None      # None: the machine's
         self._recent: dict[tuple[str, str], deque[float]] = {}
         self._lock = threading.Lock()
         self._swept = 0.0
         self._db: sqlite3.Connection | None = None
-        if any(r.per_day or r.per_month for r in rules):
+        self.rules: list[Rule] = []
+        self.use(rules)
+
+    def use(self, rules: list[Rule]) -> None:
+        """These rules from now on; the counts of a rule that keeps its name go on."""
+        names = [r.name for r in rules]
+        if len(set(names)) != len(names):
+            raise ValueError("limits: two rules have the same name")
+        with self._lock:
+            self._open(rules)
+            self.rules = rules
+
+    def _open(self, rules: list[Rule]) -> None:
+        state = self.state_file
+        if self._db is None and any(r.per_day or r.per_month for r in rules):
             if state:
                 Path(state).parent.mkdir(parents=True, exist_ok=True)
             else:
@@ -171,3 +188,67 @@ class Limiter:
     def close(self) -> None:
         if self._db:
             self._db.close()
+
+
+def checked(rules: list[Rule], routes: set[str], profiles: tuple[str, ...]) -> list[Rule]:
+    for rule in rules:
+        if rule.route and rule.route not in routes:
+            raise ValueError(f"limit {rule.name}: unknown route {rule.route}")
+        if set(rule.profiles) - set(profiles):
+            raise ValueError(f"limit {rule.name}: unknown profiles {sorted(set(rule.profiles) - set(profiles))}")
+    return rules
+
+
+class Chosen:
+    """The rules an administrator set from the apps, in place of the file's."""
+    MOST = 50
+
+    def __init__(self, limiter: Limiter, base: list[Rule], file: str, routes: list, profiles: tuple[str, ...]):
+        self.limiter, self.base, self.routes, self.profiles = limiter, base, routes, profiles
+        self.file = Path(file) if file else None
+        self.changed = False
+        if self.file and self.file.is_file():        # unreadable: the gateway does not start, rather than forget the limits
+            limiter.use(self.parse(json.loads(self.file.read_text())["rules"]))
+            self.changed = True
+
+    def parse(self, items) -> list[Rule]:
+        """ValueError when something is wrong with them."""
+        if not isinstance(items, list) or len(items) > self.MOST:
+            raise ValueError("limits: a list of rules is expected")
+        rules = []
+        for item in items:
+            if not isinstance(item, dict):
+                raise ValueError("limits: a rule is an object")
+            item = {k: v for k, v in item.items() if v not in (None, "", [])}
+            for key in ("name", "route"):
+                if not isinstance(item.get(key, ""), str) or len(item.get(key, "")) > 200:
+                    raise ValueError(f"limits: {key} must be a short text")
+            for key in ("paths", "methods", "profiles"):
+                if not isinstance(item.get(key, []), list) or not all(isinstance(x, str) and len(x) <= 200 for x in item.get(key, [])):
+                    raise ValueError(f"limits: {key} must be a list of short texts")
+            if "name" not in item:                   # what it applies to, never its numbers: changing them keeps the counts
+                about = json.dumps([item.get(k) for k in ("route", "paths", "methods", "profiles")])
+                item["name"] = "app-" + hashlib.sha256(about.encode()).hexdigest()[:10]
+            try:
+                rules.append(Rule(**item))
+            except (TypeError, re.error) as exc:
+                raise ValueError(f"limits: {exc}") from exc
+        return checked(rules, {r.name for r in self.routes}, self.profiles)
+
+    def shown(self) -> dict:
+        return {"editable": self.file is not None, "changed": self.changed, "rules": [asdict(r) for r in self.limiter.rules],
+                "routes": [{"name": r.name, "prefix": r.prefix} for r in self.routes]}
+
+    def set(self, items) -> None:
+        rules = self.parse(items)
+        self.limiter.use(rules)
+        self.changed = True
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.file.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"rules": [asdict(r) for r in rules]}, ensure_ascii=False, indent=1))
+        os.replace(tmp, self.file)
+
+    def reset(self) -> None:
+        self.limiter.use(self.base)
+        self.changed = False
+        self.file.unlink(missing_ok=True)

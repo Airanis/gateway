@@ -14,6 +14,7 @@ bad_memory = "Invalid memory name."
 upstream_down = "Service unavailable, try again shortly."
 
 [limits]
+no_file = "This gateway has nowhere to keep limits: set [limits] state in gateway.toml first."
 minute = "Too many requests at once ($limit a minute): try again in a moment."
 day = "Today's limit is reached ($limit requests). It starts again at midnight."
 month = "This month's limit is reached ($limit requests). It starts again on the 1st."

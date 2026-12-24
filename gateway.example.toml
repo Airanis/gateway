@@ -88,6 +88,9 @@ scope_memories = true
 # the answer is 429, with Retry-After and a sentence the apps show. The person's own state: GET /auth/limits.
 [limits]
 state = ""                              # e.g. "/data/limits.sqlite3": daily and monthly counts survive a restart
+# Administrators may change the rules from the apps (Settings, This server): theirs replace the ones below, and are kept in
+# this file. Default: limits.json beside `state`; without either, the apps only show them.
+# settings = "/data/limits.json"
 timezone = ""                           # e.g. "Europe/Paris", for midnight; default: the machine's
 # [[limits.rules]]
 # name = "answers"                      # its name in the counts: renaming it starts them again

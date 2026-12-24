@@ -12,6 +12,7 @@ bad_memory = "Nom de mémoire invalide."
 upstream_down = "Service indisponible, réessaie dans un instant."
 
 [limits]
+no_file = "Cette gateway n'a pas d'endroit où garder les limites : il faut d'abord [limits] state dans gateway.toml."
 minute = "Trop de demandes à la fois ($limit par minute) : réessaie dans un instant."
 day = "La limite du jour est atteinte ($limit demandes). Elle repart à zéro à minuit."
 month = "La limite du mois est atteinte ($limit demandes). Elle repart à zéro le 1er."

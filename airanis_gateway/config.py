@@ -10,7 +10,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .limits import Rule
+from .limits import Rule, checked
 
 PROFILES = ("admin", "user", "child")
 
@@ -121,6 +121,7 @@ class Config:
     shared_memory_groups: list[str] = field(default_factory=list)   # groups with a memory all their members share
     limits: list[Rule] = field(default_factory=list)     # [[limits.rules]] (limits.py)
     limits_state: str = ""                           # SQLite file of the daily and monthly counts
+    limits_settings: str = ""                        # JSON file of the rules set from the apps; default: beside limits_state
     limits_timezone: str = ""                        # e.g. "Europe/Paris"; empty = the machine's
     max_body_bytes: int = 64 * 1024 * 1024
     timeout: float = 7200.0
@@ -172,11 +173,8 @@ def load(path: str | None = None, env: dict | None = None) -> Config:
     limits = data.get("limits", {})
     cfg.limits = [Rule(**{"name": f"rule-{i + 1}", **r}) for i, r in enumerate(limits.get("rules", []))]
     cfg.limits_state, cfg.limits_timezone = limits.get("state", ""), limits.get("timezone", "")
-    for rule in cfg.limits:
-        if rule.route and rule.route not in {r.name for r in cfg.routes}:
-            raise ValueError(f"limit {rule.name}: unknown route {rule.route}")
-        if set(rule.profiles) - set(PROFILES):
-            raise ValueError(f"limit {rule.name}: unknown profiles {sorted(set(rule.profiles) - set(PROFILES))}")
+    cfg.limits_settings = limits.get("settings", str(Path(cfg.limits_state).with_name("limits.json")) if cfg.limits_state else "")
+    checked(cfg.limits, {r.name for r in cfg.routes}, PROFILES)
     # Longest prefix first, so "/api/store/x" never falls into "/api".
     cfg.routes.sort(key=lambda r: len(r.prefix), reverse=True)
     if env.get("AIRANIS_GATEWAY_HOST"):

@@ -71,6 +71,11 @@ and one whose service cannot be reached use up nothing. `GET /auth/limits` tells
 holds counts only. On an `anonymous` route the address is counted: behind a proxy, that is the proxy's, so everyone
 together. Extensions' own routes are not limited.
 
+Administrators can change the rules from the apps (Settings, This server) once `state` is set: theirs apply at once, are kept in
+`limits.json` beside it (`settings` for another place) and replace the ones of `gateway.toml`, until they go back to them.
+`GET`, `PUT` (`{"rules": [...]}`, same keys as above) and `DELETE /admin/limits`, for the `admin` profile only. An installation
+that wants its rules in the file only sets `settings = ""`.
+
 ## Extensions: routes of your own
 
 Same model as the harness's extensions: a module listed in `[extensions] enabled` defines `EXTENSION`, an

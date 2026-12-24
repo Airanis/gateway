@@ -129,3 +129,59 @@ def test_limits_are_read_from_the_file(tmp_path):
         f.write_text(head + wrong)
         with pytest.raises(ValueError):
             config_mod.load(str(f), {})
+
+
+# Rules set from the apps -----------------------------------------------------------------------------------------------
+
+def rig(tmp_path, file=True):
+    cfg = Config(oidc=OidcConfig(issuer=ISSUER, audiences=["app"]), profiles=ProfileRules(admin_groups=["admins"], admin_mfa=False),
+                 routes=[Route("harness", "/api/harness", "http://harness")], limits=[Rule("file", per_minute=100)],
+                 limits_state=str(tmp_path / "l.sqlite3"), limits_settings=str(tmp_path / "limits.json") if file else "")
+    client = TestClient(create_app(cfg, Keys(), httpx.MockTransport(echo)))
+    return client, {"Authorization": token("root", ["admins"])}, {"Authorization": token("alice")}
+
+
+def test_an_administrator_changes_the_limits_from_the_apps(tmp_path):
+    client, admin, user = rig(tmp_path)
+    seen = client.get("/admin/limits", headers=admin).json()
+    assert seen["editable"] and not seen["changed"] and [r["name"] for r in seen["rules"]] == ["file"]
+    assert seen["routes"] == [{"name": "harness", "prefix": "/api/harness"}]
+    chat = {"route": "harness", "paths": ["^/chat$"], "methods": ["POST"], "profiles": ["user"], "per_day": 1}
+    got = client.put("/admin/limits", headers=admin, json={"rules": [chat]}).json()
+    assert got["changed"] and got["rules"][0]["per_day"] == 1 and got["rules"][0]["name"].startswith("app-")
+    assert client.post("/api/harness/chat", headers=user, json={}).status_code == 200
+    assert client.post("/api/harness/chat", headers=user, json={}).status_code == 429
+    assert client.post("/api/harness/chat", headers=admin, json={}).status_code == 200
+    # A higher number, the same rule: what was used still counts.
+    client.put("/admin/limits", headers=admin, json={"rules": [{**chat, "per_day": 2}]})
+    assert client.post("/api/harness/chat", headers=user, json={}).status_code == 200
+    assert client.post("/api/harness/chat", headers=user, json={}).status_code == 429
+    again, admin, user = rig(tmp_path)                                    # a restart keeps them
+    assert again.get("/admin/limits", headers=admin).json()["rules"][0]["per_day"] == 2
+    assert again.post("/api/harness/chat", headers=user, json={}).status_code == 429
+    assert [r["name"] for r in again.delete("/admin/limits", headers=admin).json()["rules"]] == ["file"]
+    assert again.post("/api/harness/chat", headers=user, json={}).status_code == 200
+    assert [r["name"] for r in rig(tmp_path)[0].get("/admin/limits", headers=admin).json()["rules"]] == ["file"]
+
+
+def test_limits_are_for_administrators_and_checked(tmp_path):
+    client, admin, user = rig(tmp_path)
+    for call in (client.get, client.delete):
+        assert call("/admin/limits").status_code == 401 and call("/admin/limits", headers=user).status_code == 403
+    assert client.put("/admin/limits", headers=user, json={"rules": []}).status_code == 403
+    for bad in ([{}], [{"per_day": -1}], [{"per_day": "9"}], [{"per_day": 1, "route": "nowhere"}], [{"per_day": 1, "profiles": ["king"]}],
+                [{"per_day": 1, "paths": ["("]}], [{"per_day": 1, "extra": 2}], [{"per_day": 1}, {"per_day": 2}], "x", [1], [{"per_day": 1, "paths": "x"}]):
+        assert client.put("/admin/limits", headers=admin, json={"rules": bad}).status_code == 400, bad
+    assert client.put("/admin/limits", headers=admin, content=b"nope").status_code == 400
+    assert not client.get("/admin/limits", headers=admin).json()["changed"]
+    fixed, admin, _ = rig(tmp_path, file=False)
+    assert not fixed.get("/admin/limits", headers=admin).json()["editable"]
+    assert fixed.put("/admin/limits", headers=admin, json={"rules": []}).status_code == 409
+
+
+def test_the_file_of_the_apps_is_beside_the_counts(tmp_path):
+    path = tmp_path / "gateway.toml"
+    path.write_text('[limits]\nstate = "/data/limits.sqlite3"\n')
+    assert config_mod.load(str(path), {}).limits_settings == "/data/limits.json"
+    path.write_text("")
+    assert config_mod.load(str(path), {}).limits_settings == ""

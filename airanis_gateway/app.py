@@ -28,8 +28,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from . import config as config_mod
 from . import extensions as extensions_mod
 from .auth import Authenticator, Identity, KeySource
-from .config import Config, Route
-from .limits import Limiter, Refusal
+from .config import PROFILES, Config, Route
+from .limits import Chosen, Limiter, Refusal
 from .releases import Releases
 from .texts import T
 from .updates import Apk
@@ -83,6 +83,7 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
     auth = Authenticator(cfg, keys)
     clients: dict[str, httpx.AsyncClient] = {}
     limiter = Limiter(cfg.limits, cfg.limits_state, cfg.limits_timezone)
+    chosen_limits = Chosen(limiter, cfg.limits, cfg.limits_settings, cfg.routes, PROFILES)
     releases = Releases(cfg, transport)
 
     @asynccontextmanager
@@ -150,6 +151,37 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
         """The limits that apply to the caller, and what they used of their quotas."""
         who = auth(request)
         return {"limits": limiter.state(who.user_id, who.profile)}
+
+    def limits_admin(request: Request, change: bool = False) -> None:
+        who = auth(request)
+        if who.profile != "admin":
+            raise HTTPException(403, T("route.forbidden"))
+        if change:
+            if not chosen_limits.file:
+                raise HTTPException(409, T("limits.no_file"))
+            logger.info("limits changed by %s", who.user_id)
+
+    @app.get("/admin/limits")
+    async def admin_limits(request: Request) -> dict:
+        """The rules in force, for administrators; editable when the gateway has a file to keep them in."""
+        limits_admin(request)
+        return chosen_limits.shown()
+
+    @app.put("/admin/limits")
+    async def set_limits(request: Request) -> dict:
+        limits_admin(request, change=True)
+        try:
+            body = await request.json()
+            chosen_limits.set(body.get("rules") if isinstance(body, dict) else None)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)[:300]) from exc
+        return chosen_limits.shown()
+
+    @app.delete("/admin/limits")
+    async def reset_limits(request: Request) -> dict:
+        limits_admin(request, change=True)
+        chosen_limits.reset()
+        return chosen_limits.shown()
 
     apks = {"": Apk(cfg.android_apk)} if cfg.android_apk else {}
     apks.update({name: Apk(path) for name, path in cfg.android_apps.items() if path})
