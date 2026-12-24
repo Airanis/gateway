@@ -98,6 +98,9 @@ timezone = ""                           # e.g. "Europe/Paris", for midnight; def
 dir = ""                                # the web app (PWA), served at /
 
 [updates]
+# Look for new versions of Airanis on GitHub, once a week: administrators see them in the apps' Settings. GitHub sees this
+# server's address, nothing else is sent; nothing is downloaded. Off: nothing is asked.
+check_releases = false
 # The Android app offers this APK as an update when its versionCode is higher than the installed one
 # (GET /app/android/version and /app/android/apk, for every signed-in person). Publish by copying over the file.
 android_apk = ""                        # e.g. "/updates/app.apk"

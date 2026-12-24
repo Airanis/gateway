@@ -117,6 +117,7 @@ class Config:
     android_apk: str = ""                            # APK offered as an update to the Android app (see updates.py)
     models: dict = field(default_factory=dict)       # [updates.models] name = file: models the apps download once (vosk-fr…)
     android_apps: dict = field(default_factory=dict) # other apps of the same gateway: name -> APK (/app/android/<name>)
+    check_releases: bool = False                     # looks for new versions on GitHub once a week (releases.py)
     shared_memory_groups: list[str] = field(default_factory=list)   # groups with a memory all their members share
     limits: list[Rule] = field(default_factory=list)     # [[limits.rules]] (limits.py)
     limits_state: str = ""                           # SQLite file of the daily and monthly counts
@@ -145,6 +146,7 @@ def load(path: str | None = None, env: dict | None = None) -> Config:
         timeout=float(server.get("timeout", Config.timeout)),
         static_dir=data.get("static", {}).get("dir", ""),
         android_apk=data.get("updates", {}).get("android_apk", ""),
+        check_releases=data.get("updates", {}).get("check_releases", False) is True,
         android_apps=dict(data.get("updates", {}).get("apps", {})),
         models=dict(data.get("updates", {}).get("models", {})),
         user_id_prefix=identity.get("user_id_prefix", ""),

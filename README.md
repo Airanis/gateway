@@ -136,6 +136,13 @@ their size, `/app/models/<name>` serves one (signed in), `/app/models/<name>/lin
 the phone's download manager (a language model of several gigabytes outlives a sign-in token). The Android app
 looks for `vosk-fr` (wake word) and `phone-llm` (its offline model, a MediaPipe `.task` file such as Gemma 3n).
 
+### New versions of Airanis
+
+Off by default. With `[updates] check_releases = true`, the gateway reads the public list of versions on GitHub at start
+and then once a week, and `GET /app/releases` tells administrators which services are behind; the apps show it in
+Settings. GitHub sees the server's address, never the phones; nothing about the installation is sent, nothing is
+downloaded or installed. Only the published images know their version: a service built from source is left out.
+
 ## Texts
 
 Messages shown to people are in `airanis_gateway/texts/<lang>.toml` (English and French). Choose with

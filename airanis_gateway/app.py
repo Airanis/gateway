@@ -7,6 +7,7 @@ passed on.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -29,6 +30,7 @@ from . import extensions as extensions_mod
 from .auth import Authenticator, Identity, KeySource
 from .config import Config, Route
 from .limits import Limiter, Refusal
+from .releases import Releases
 from .texts import T
 from .updates import Apk
 
@@ -81,10 +83,14 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
     auth = Authenticator(cfg, keys)
     clients: dict[str, httpx.AsyncClient] = {}
     limiter = Limiter(cfg.limits, cfg.limits_state, cfg.limits_timezone)
+    releases = Releases(cfg, transport)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        watch = asyncio.create_task(releases.watch()) if cfg.check_releases else None
         yield
+        if watch:
+            watch.cancel()
         for client in clients.values():
             await client.aclose()
         limiter.close()
@@ -176,6 +182,13 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
         return FileResponse(apk.path, media_type="application/vnd.android.package-archive",
                             filename=f"app-{info['versionName'] or info['versionCode']}.apk",
                             headers={"X-Apk-Sha256": info["sha256"], "Cache-Control": "private, no-store"})
+
+    @app.get("/app/releases")
+    async def new_versions(request: Request) -> dict:
+        """New versions of the services and of the published app (releases.py): administrators only."""
+        if auth(request).profile != "admin":
+            raise HTTPException(403, T("route.forbidden"))
+        return await releases.state(client())
 
     link_key = secrets.token_bytes(32)          # download links die with the process: the app asks again
 
