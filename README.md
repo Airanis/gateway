@@ -76,6 +76,22 @@ Administrators can change the rules from the apps (Settings, This server) once `
 `GET`, `PUT` (`{"rules": [...]}`, same keys as above) and `DELETE /admin/limits`, for the `admin` profile only. An installation
 that wants its rules in the file only sets `settings = ""`.
 
+## Cutting someone's access
+
+Disabling an account at the sign-in provider is not always enough: Authelia, for one, goes on renewing the session of a
+disabled account. From the apps (Settings › People), an administrator cuts someone's access: the gateway refuses every
+request of theirs at once, whatever their token says, and tells the store, which stops what runs without them (scheduled
+tasks, requests by email, notifications). It is given back the same way; nothing is deleted. What their devices already
+hold stays there.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/admin/access` | `{"editable", "cut": [{"id", "at", "by"}]}` |
+| PUT | `/admin/access/{user id}` | `{"cut": true}` or `false`. Never oneself. `"background": false` in the answer: the store could not be told, ask again. |
+
+Kept in `access.json`, beside the counts of the limits (`[limits] state`), or where `[access] settings` says. `[access] tell`
+is the name of the store's route (default `store`).
+
 ## Extensions: routes of your own
 
 Same model as the harness's extensions: a module listed in `[extensions] enabled` defines `EXTENSION`, an

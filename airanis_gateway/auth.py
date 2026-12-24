@@ -12,6 +12,7 @@ from typing import Any, Protocol
 import jwt
 from fastapi import HTTPException, Request
 
+from .access import Access
 from .config import Config
 from .texts import T
 
@@ -39,8 +40,9 @@ def header_text(value: str) -> str:
 
 
 class Authenticator:
-    def __init__(self, cfg: Config, keys: KeySource | None = None):
+    def __init__(self, cfg: Config, keys: KeySource | None = None, access: Access | None = None):
         self.cfg = cfg
+        self.access = access or Access("")
         oidc = cfg.oidc
         if keys is None and oidc.issuer:
             keys = jwt.PyJWKClient(oidc.jwks_url or f"{oidc.issuer.rstrip('/')}/jwks.json",
@@ -90,6 +92,8 @@ class Authenticator:
         rules = self.cfg.profiles
         if set(groups) & set(rules.denied_groups):
             raise HTTPException(403, T("auth.denied"))
+        if not self.access.allows(self.cfg.user_id_prefix + username):
+            raise HTTPException(403, T("auth.cut"))
         if set(groups) & set(rules.admin_groups):
             profile = "admin"
         elif set(groups) & set(rules.child_groups):

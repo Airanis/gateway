@@ -27,6 +27,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 from . import config as config_mod
 from . import extensions as extensions_mod
+from .access import Access
 from .auth import Authenticator, Identity, KeySource
 from .config import PROFILES, Config, Route
 from .limits import Chosen, Limiter, Refusal
@@ -80,7 +81,8 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
                transport: httpx.AsyncBaseTransport | None = None, extensions: dict | None = None) -> FastAPI:
     cfg = cfg or config_mod.load()
     T.configure(cfg.lang or None, cfg.texts_dirs or None)
-    auth = Authenticator(cfg, keys)
+    access = Access(cfg.access_settings)
+    auth = Authenticator(cfg, keys, access)
     clients: dict[str, httpx.AsyncClient] = {}
     limiter = Limiter(cfg.limits, cfg.limits_state, cfg.limits_timezone)
     chosen_limits = Chosen(limiter, cfg.limits, cfg.limits_settings, cfg.routes, PROFILES)
@@ -152,10 +154,50 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
         who = auth(request)
         return {"limits": limiter.state(who.user_id, who.profile)}
 
-    def limits_admin(request: Request, change: bool = False) -> None:
+    def admin(request: Request) -> Identity:
         who = auth(request)
         if who.profile != "admin":
             raise HTTPException(403, T("route.forbidden"))
+        return who
+
+    @app.get("/admin/access")
+    async def cut_access(request: Request) -> dict:
+        """The people whose access is cut (access.py), for administrators."""
+        admin(request)
+        return access.shown()
+
+    @app.put("/admin/access/{user_id:path}")
+    async def set_access(user_id: str, request: Request) -> dict:
+        who = admin(request)
+        try:
+            cut = (await request.json())["cut"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(400, "cut: true or false") from exc
+        if not isinstance(cut, bool) or not user_id or len(user_id) > 200:
+            raise HTTPException(400, "cut: true or false")
+        if access.file is None:
+            raise HTTPException(409, T("access.no_file"))
+        if user_id == who.user_id:
+            raise HTTPException(400, T("access.yourself"))
+        access.set(user_id, cut, who.user_id)
+        logger.warning("access of %s %s by %s", user_id, "cut" if cut else "given back", who.user_id)
+        return {**access.shown(), "background": await tell_store(user_id, cut, who)}
+
+    async def tell_store(user_id: str, cut: bool, who: Identity) -> bool:
+        route = next((r for r in cfg.routes if r.name == cfg.access_tell), None)
+        if route is None:
+            return False
+        headers = {cfg.user_header: who.user_id, cfg.profile_header: who.profile, cfg.name_header: quote(who.name[:120], safe="")}
+        if route.token:
+            headers["Authorization"] = f"Bearer {route.token}"
+        try:
+            r = await client().put(f"{route.upstream}/admin/people/{quote(user_id, safe='')}/access", json={"cut": cut}, headers=headers)
+            return r.status_code == 200
+        except httpx.HTTPError:
+            return False
+
+    def limits_admin(request: Request, change: bool = False) -> None:
+        who = admin(request)
         if change:
             if not chosen_limits.file:
                 raise HTTPException(409, T("limits.no_file"))

@@ -3,6 +3,11 @@ required = "Connexion requise."
 invalid_token = "Jeton invalide ou expiré : reconnecte-toi."
 mfa_required = "Double authentification requise : reconnecte-toi."
 denied = "Ce compte n'a pas accès à l'assistant."
+cut = "Un administrateur a coupé l'accès de ce compte."
+
+[access]
+no_file = "Cette gateway n'a pas d'endroit où garder les accès coupés : il faut d'abord [limits] state (ou [access] settings) dans gateway.toml."
+yourself = "Tu ne peux pas couper ton propre accès."
 
 [route]
 not_found = "Introuvable."

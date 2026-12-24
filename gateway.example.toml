@@ -92,6 +92,13 @@ state = ""                              # e.g. "/data/limits.sqlite3": daily and
 # this file. Default: limits.json beside `state`; without either, the apps only show them.
 # settings = "/data/limits.json"
 timezone = ""                           # e.g. "Europe/Paris", for midnight; default: the machine's
+
+# People whose access an administrator cut from the apps (Settings, People): refused at once, even while their sign-in
+# lasts. Default: access.json beside `state` above; without either, nobody can be cut off from the apps.
+# [access]
+# settings = "/data/access.json"
+# tell = "store"                        # the route of the service told about it, which stops what runs without them
+
 # [[limits.rules]]
 # name = "answers"                      # its name in the counts: renaming it starts them again
 # route = "harness"                     # default: every route

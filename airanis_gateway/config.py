@@ -121,6 +121,8 @@ class Config:
     shared_memory_groups: list[str] = field(default_factory=list)   # groups with a memory all their members share
     limits: list[Rule] = field(default_factory=list)     # [[limits.rules]] (limits.py)
     limits_state: str = ""                           # SQLite file of the daily and monthly counts
+    access_settings: str = ""                        # JSON file of the people whose access is cut; default: beside limits_state
+    access_tell: str = "store"                       # route of the service told about it (access.py)
     limits_settings: str = ""                        # JSON file of the rules set from the apps; default: beside limits_state
     limits_timezone: str = ""                        # e.g. "Europe/Paris"; empty = the machine's
     max_body_bytes: int = 64 * 1024 * 1024
@@ -173,6 +175,9 @@ def load(path: str | None = None, env: dict | None = None) -> Config:
     limits = data.get("limits", {})
     cfg.limits = [Rule(**{"name": f"rule-{i + 1}", **r}) for i, r in enumerate(limits.get("rules", []))]
     cfg.limits_state, cfg.limits_timezone = limits.get("state", ""), limits.get("timezone", "")
+    access = data.get("access", {})
+    cfg.access_settings = access.get("settings", str(Path(cfg.limits_state).with_name("access.json")) if cfg.limits_state else "")
+    cfg.access_tell = access.get("tell", "store")
     cfg.limits_settings = limits.get("settings", str(Path(cfg.limits_state).with_name("limits.json")) if cfg.limits_state else "")
     checked(cfg.limits, {r.name for r in cfg.routes}, PROFILES)
     # Longest prefix first, so "/api/store/x" never falls into "/api".

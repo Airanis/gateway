@@ -5,6 +5,11 @@ required = "Sign-in required."
 invalid_token = "Invalid or expired token: sign in again."
 mfa_required = "Two-factor authentication required: sign in again."
 denied = "This account has no access to the assistant."
+cut = "An administrator has cut the access of this account."
+
+[access]
+no_file = "This gateway has nowhere to keep who is cut off: set [limits] state (or [access] settings) in gateway.toml first."
+yourself = "You cannot cut your own access."
 
 [route]
 not_found = "Not found."
