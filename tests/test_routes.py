@@ -91,3 +91,11 @@ def test_generic_app_signs_in_before_reading_the_settings(gw):
                                                "scopes": "openid profile email groups offline_access"}}
     assert "secret-name" not in r.text
     assert on.get("/app/config").status_code == 401            # never without a signed-in person
+
+
+def test_the_example_gives_the_memory_its_token():
+    from pathlib import Path
+
+    from airanis_gateway import config
+    cfg = config.load(str(Path(__file__).parent.parent / "gateway.example.toml"), {"AIRANIS_MEMORY_TOKEN": "t"})
+    assert next(r for r in cfg.routes if r.name == "memory").token == "t"

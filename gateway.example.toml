@@ -80,6 +80,7 @@ shared_groups = []                      # e.g. ["family"]
 [routes.memory]
 prefix = "/api/memory"
 upstream = "http://127.0.0.1:8750"
+token_env = "AIRANIS_MEMORY_TOKEN"      # required by the memory service
 profiles = ["admin", "user"]
 allow = ["^/memories/[^/]+(/.*)?$"]     # one memory at a time: never the list of everyone's memories
 scope_memories = true
