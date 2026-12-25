@@ -105,7 +105,9 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
 
     def client() -> httpx.AsyncClient:
         if "c" not in clients:
+            # No proxy from the environment, but its certificates (SSL_CERT_FILE): a provider at home may have its own authority.
             clients["c"] = httpx.AsyncClient(transport=transport, follow_redirects=False, trust_env=False,
+                                             verify=httpx.create_ssl_context(),
                                              timeout=httpx.Timeout(connect=10, read=cfg.timeout, write=cfg.timeout,
                                                                    pool=10))
         return clients["c"]

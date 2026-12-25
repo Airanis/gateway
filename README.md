@@ -28,7 +28,7 @@ curl -H "Authorization: Bearer $ID_TOKEN" http://127.0.0.1:8780/auth/me
 
 Put a TLS reverse proxy (Caddy, nginx, Traefik) in front; the gateway itself listens on 127.0.0.1.
 
-Ready-made Docker image: `ghcr.io/airanis/gateway:0.2` (amd64, arm64); see `docker-compose.example.yml`. A whole
+Ready-made Docker image: `ghcr.io/airanis/gateway:0.3` (amd64, arm64); see `docker-compose.example.yml`. A whole
 home server, step by step: [airanis.org/install-server.html](https://airanis.org/install-server.html).
 
 ## Security model
@@ -191,6 +191,10 @@ Messages shown to people are in `airanis_gateway/texts/<lang>.toml` (English and
 pip install -r requirements.txt pytest
 python -m pytest -q tests
 ```
+
+## Changelog
+
+The changes of all the services: [CHANGELOG.md](https://github.com/Airanis/harness/blob/main/CHANGELOG.md) in harness.
 
 ## Disclaimer
 
