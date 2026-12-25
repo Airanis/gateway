@@ -21,6 +21,19 @@ username_claim = "preferred_username"
 name_claim = "name"
 groups_claim = "groups"
 
+# The web app (Airanis Web), served on the same site as this gateway: the gateway signs people in and keeps their tokens,
+# the browser only holds a session cookie no script can read. Empty url: no web app.
+[web_session]
+url = ""                                # the web app's address and redirect URI, e.g. "https://app.example.org/"
+client_id = "airanis-web"               # its client at the provider, one of the audiences above
+# client_secret_env = "AIRANIS_WEB_CLIENT_SECRET"   # for a confidential client: stronger, no page can use it by itself
+# scopes = "openid profile email groups offline_access"
+# authorization_endpoint = ""           # default: read from <issuer>/.well-known/openid-configuration, like
+# token_endpoint = ""                   # token_endpoint and revocation_endpoint
+# file = "data/sessions.sqlite3"        # default: beside [limits] state; without either, a restart signs everyone out
+idle_days = 30                          # signed out after so long without use…
+max_days = 90                           # …and after so long in any case
+
 # Browser sessions checked by the reverse proxy (e.g. Caddy forward_auth to Authelia). The proxy must strip
 # secret_header from incoming requests and set it itself; a request with an Authorization header is judged on its
 # token alone.

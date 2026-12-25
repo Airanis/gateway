@@ -7,6 +7,12 @@ mfa_required = "Two-factor authentication required: sign in again."
 denied = "This account has no access to the assistant."
 cut = "An administrator has cut the access of this account."
 
+[session]
+off = "This gateway keeps no session for a web app: set [web_session] url in gateway.toml."
+refused = "The sign-in was refused or took too long: try again."
+unreachable = "The sign-in server does not answer, try again shortly."
+elsewhere = "Refused: this request does not come from the app."
+
 [access]
 no_file = "This gateway has nowhere to keep who is cut off: set [limits] state (or [access] settings) in gateway.toml first."
 yourself = "You cannot cut your own access."

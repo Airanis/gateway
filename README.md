@@ -48,6 +48,22 @@ home server, step by step: [airanis.org/install-server.html](https://airanis.org
   else's memory, and the memory route only allows one memory at a time (no listing, no wipe).
 - **Sizes**: request bodies over `max_body_bytes` are refused; the API documentation pages are off.
 
+## The web app's sessions
+
+With `[web_session] url`, [Airanis Web](https://github.com/Airanis/web) signs in through the gateway, which must answer on
+the same site. The gateway exchanges the code (PKCE), keeps the ID and refresh tokens and renews them; the browser gets a
+cookie with a random number (`HttpOnly`, `Secure`, `SameSite=Strict`, `__Host-`). A script injected in the page cannot take the
+session away. While the page is open it could still act as the person: keep the Content-Security-Policy strict.
+
+- A session is used only for the app's own requests (`Sec-Fetch-Site`, and `Origin` for anything but a read): another site,
+  even on the same domain, is refused.
+- `sessions.sqlite3`, beside `[limits] state`, holds the number's hash and the tokens sealed with a key made from the
+  number: the file alone opens nothing. Without a place to keep it, a restart signs everyone out.
+- The provider's token endpoint needs no CORS any more. A confidential client (`client_secret_env`) is better still.
+- The session ends after `idle_days` without use, `max_days` in any case, or when the provider refuses to renew it.
+
+Apps go on sending `Authorization: Bearer <ID token>`.
+
 ## Limits and quotas
 
 None by default. `[[limits.rules]]` sets, for each person, `per_minute`, `per_day` and `per_month` on a route, some of

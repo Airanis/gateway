@@ -1,4 +1,5 @@
-"""Who is calling: an OIDC token (apps), or a browser session checked by the reverse proxy (PWA).
+"""Who is calling: an OIDC token (apps), a session of the web app (sessions.py: the token it stands for), or a browser
+session checked by the reverse proxy.
 
 The result is an Identity whose user id is the same on both paths: <user_id_prefix><username>. The profile comes
 from the verified groups only (never from a display name or an email address): admin, then child, else user.
@@ -15,6 +16,8 @@ from fastapi import HTTPException, Request
 from .access import Access
 from .config import Config
 from .texts import T
+
+SESSION_TOKEN, SESSION_ERROR = "airanis.session_token", "airanis.session_error"     # left in the request by sessions.py
 
 
 @dataclass
@@ -66,9 +69,17 @@ class Authenticator:
 
     def _from_token(self, request: Request) -> Identity:
         value = request.headers.get("authorization", "")
-        if not value.lower().startswith("bearer ") or not self.keys or not self.cfg.oidc.issuer:
+        if not value and SESSION_ERROR in request.scope:
+            raise HTTPException(*request.scope[SESSION_ERROR])
+        if not value and request.scope.get(SESSION_TOKEN):
+            return self.from_token(request.scope[SESSION_TOKEN])
+        if not value.lower().startswith("bearer "):
             raise HTTPException(401, T("auth.required"))
-        token = value[7:].strip()
+        return self.from_token(value[7:].strip())
+
+    def from_token(self, token: str) -> Identity:
+        if not self.keys or not self.cfg.oidc.issuer:
+            raise HTTPException(401, T("auth.required"))
         oidc = self.cfg.oidc
         try:
             if jwt.get_unverified_header(token).get("alg") not in self.algorithms:

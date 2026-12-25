@@ -9,6 +9,7 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .limits import Rule, checked
 
@@ -37,6 +38,21 @@ class ForwardAuthConfig:
     user_header: str = "Remote-User"
     name_header: str = "Remote-Name"
     groups_header: str = "Remote-Groups"
+
+
+@dataclass
+class WebSessionConfig:
+    """Sessions of the web app, kept by the gateway (sessions.py)."""
+    url: str = ""                                    # the web app's address, its redirect URI; empty = no web app
+    client_id: str = "airanis-web"                   # its client at the provider, one of [oidc] audiences
+    client_secret: str = ""                          # from client_secret_env, for a confidential client
+    scopes: str = "openid profile email groups offline_access"
+    authorization_endpoint: str = ""                 # these three: default, the provider's discovery document
+    token_endpoint: str = ""
+    revocation_endpoint: str = ""
+    file: str = ""                                   # SQLite; default: beside [limits] state, else in memory
+    idle_days: int = 30                              # a session unused for so long is over
+    max_days: int = 90                               # and any session after so long
 
 
 @dataclass
@@ -106,6 +122,7 @@ class Config:
     user_id_prefix: str = ""                         # e.g. "authelia:" -> user ids "authelia:alice"
     oidc: OidcConfig = field(default_factory=OidcConfig)
     forward_auth: ForwardAuthConfig = field(default_factory=ForwardAuthConfig)
+    web_session: WebSessionConfig = field(default_factory=WebSessionConfig)
     profiles: ProfileRules = field(default_factory=ProfileRules)
     app: AppSettings = field(default_factory=AppSettings)
     user_header: str = "X-Airanis-User"
@@ -141,6 +158,8 @@ def load(path: str | None = None, env: dict | None = None) -> Config:
     server, identity = data.get("server", {}), data.get("identity", {})
     fa = dict(data.get("forward_auth", {}))
     secret_env = fa.pop("secret_env", "AIRANIS_PROXY_SECRET")
+    web = dict(data.get("web_session", {}))
+    web_secret = web.pop("client_secret_env", "")
     headers, texts = data.get("headers", {}), data.get("texts", {})
     cfg = Config(
         host=server.get("host", Config.host),
@@ -155,6 +174,7 @@ def load(path: str | None = None, env: dict | None = None) -> Config:
         user_id_prefix=identity.get("user_id_prefix", ""),
         oidc=OidcConfig(**data.get("oidc", {})),
         forward_auth=ForwardAuthConfig(**fa, secret=env.get(secret_env, "")),
+        web_session=WebSessionConfig(**web, client_secret=env.get(web_secret, "") if web_secret else ""),
         profiles=ProfileRules(**data.get("profiles", {})),
         app=AppSettings(**data.get("app", {})),
         user_header=headers.get("user", Config.user_header),
@@ -186,6 +206,17 @@ def load(path: str | None = None, env: dict | None = None) -> Config:
         cfg.host = env["AIRANIS_GATEWAY_HOST"]
     if env.get("AIRANIS_GATEWAY_PORT"):
         cfg.port = int(env["AIRANIS_GATEWAY_PORT"])
+    ws = cfg.web_session
+    if ws.url:
+        site = urlsplit(ws.url)
+        if not (site.scheme == "https" or site.scheme == "http" and site.hostname in ("localhost", "127.0.0.1")) or not site.path:
+            raise ValueError("[web_session] url: the web app's whole address, e.g. https://app.example.org/")
+        if not cfg.oidc.issuer or ws.client_id not in cfg.oidc.audiences:
+            raise ValueError(f"[web_session] client_id {ws.client_id!r} must be one of [oidc] audiences")
+        if web_secret and not ws.client_secret:
+            raise ValueError(f"[web_session] client_secret_env: {web_secret} is missing")
+        if not ws.file and cfg.limits_state:
+            ws.file = str(Path(cfg.limits_state).with_name("sessions.sqlite3"))
     if cfg.forward_auth.enabled and len(cfg.forward_auth.secret) < 24:
         raise ValueError(f"forward_auth is enabled but {secret_env} is missing or shorter than 24 characters")
     return cfg

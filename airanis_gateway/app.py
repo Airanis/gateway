@@ -32,6 +32,7 @@ from .auth import Authenticator, Identity, KeySource
 from .config import PROFILES, Config, Route
 from .limits import Chosen, Limiter, Refusal
 from .releases import Releases
+from .sessions import SessionMiddleware, Sessions
 from .texts import T
 from .updates import Apk
 
@@ -97,6 +98,8 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
         for client in clients.values():
             await client.aclose()
         limiter.close()
+        if sessions:
+            sessions.close()
 
     app = FastAPI(title="Airanis Gateway", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -106,6 +109,16 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
                                              timeout=httpx.Timeout(connect=10, read=cfg.timeout, write=cfg.timeout,
                                                                    pool=10))
         return clients["c"]
+
+    sessions = Sessions(cfg, auth, client) if cfg.web_session.url else None
+    if sessions:
+        sessions.mount(app)
+        app.add_middleware(SessionMiddleware, sessions=sessions)
+    else:
+        @app.api_route("/auth/session", methods=["GET", "POST", "DELETE"])
+        @app.post("/auth/session/start")
+        async def no_session() -> dict:
+            raise HTTPException(404, T("session.off"))
 
     @app.get("/health")
     async def health() -> dict:
