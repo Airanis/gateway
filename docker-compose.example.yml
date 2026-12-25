@@ -13,5 +13,5 @@ services:
       - AIRANIS_PROXY_SECRET=${AIRANIS_PROXY_SECRET}  # only with [forward_auth] enabled
     volumes:
       - ./gateway.toml:/app/gateway.toml:ro
-      # - ./data:/data                # with [limits] state = "/data/limits.sqlite3"
+      # - ./data:/app/data            # with [limits] state = "data/limits.sqlite3"; first: sudo chown -R 10001:10001 data
       # - ./web:/app/web:ro             # the web app, with [static] dir = "/app/web"

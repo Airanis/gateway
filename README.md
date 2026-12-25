@@ -55,7 +55,7 @@ its paths, some profiles (all of them when left out):
 
 ```toml
 [limits]
-state = "/data/limits.sqlite3"          # a folder the gateway may write in (a volume, with Docker)
+state = "data/limits.sqlite3"           # a folder the gateway may write in (with Docker, a volume at /app/data)
 timezone = "Europe/Paris"
 [[limits.rules]]
 name = "answers"
