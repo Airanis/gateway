@@ -27,6 +27,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 from . import config as config_mod
 from . import extensions as extensions_mod
+from . import backup
 from .access import Access
 from .auth import Authenticator, Identity, KeySource
 from .config import PROFILES, Config, Route
@@ -198,15 +199,22 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
         logger.warning("access of %s %s by %s", user_id, "cut" if cut else "given back", who.user_id)
         return {**access.shown(), "background": await tell_store(user_id, cut, who)}
 
+    def service_headers(route, who: Identity) -> dict:
+        """What a service is told of the person, with its own token."""
+        headers = {cfg.user_header: who.user_id, cfg.profile_header: who.profile, cfg.name_header: quote(who.name[:120], safe="")}
+        if route.token:
+            headers["Authorization"] = f"Bearer {route.token}"
+        return headers
+
+    backup.install(app, cfg, auth, client, memory_scope, service_headers)
+
     async def tell_store(user_id: str, cut: bool, who: Identity) -> bool:
         route = next((r for r in cfg.routes if r.name == cfg.access_tell), None)
         if route is None:
             return False
-        headers = {cfg.user_header: who.user_id, cfg.profile_header: who.profile, cfg.name_header: quote(who.name[:120], safe="")}
-        if route.token:
-            headers["Authorization"] = f"Bearer {route.token}"
         try:
-            r = await client().put(f"{route.upstream}/admin/people/{quote(user_id, safe='')}/access", json={"cut": cut}, headers=headers)
+            r = await client().put(f"{route.upstream}/admin/people/{quote(user_id, safe='')}/access", json={"cut": cut},
+                                   headers=service_headers(route, who))
             return r.status_code == 200
         except httpx.HTTPError:
             return False

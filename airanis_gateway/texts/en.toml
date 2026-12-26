@@ -17,6 +17,15 @@ elsewhere = "Refused: this request does not come from the app."
 no_file = "This gateway has nowhere to keep who is cut off: set [limits] state (or [access] settings) in gateway.toml first."
 yourself = "You cannot cut your own access."
 
+[backup]
+off = "This server does not offer backups."
+password = "Choose a password of at least 8 characters."
+busy = "A backup is already under way: try again in a moment."
+not_one = "This file is not a backup of an Airanis server."
+refused = "Wrong password, or the file is damaged. Nothing was changed."
+no_room = "The server does not have enough room for this backup. Nothing was changed."
+half = "A service stopped answering before the end. Restore again: what is already back is not doubled."
+
 [route]
 not_found = "Not found."
 forbidden = "Not available for this account."

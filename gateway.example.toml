@@ -126,6 +126,11 @@ timezone = ""                           # e.g. "Europe/Paris", for midnight; def
 # name = "everything"
 # per_minute = 600
 
+# Each person saves their own account in one file, encrypted with their password, and restores it from the apps (Settings).
+# [backup]
+# enabled = true
+# max_bytes = 21474836480               # the largest file taken back (20 GB); HTTPS in front must accept it too
+
 [static]
 dir = ""                                # the web app (PWA), served at /
 

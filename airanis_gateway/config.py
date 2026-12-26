@@ -88,6 +88,15 @@ class AppSettings:
 
 
 @dataclass
+class BackupSettings:
+    """A person's backup of their own account (backup.py)."""
+    enabled: bool = True
+    store: str = "store"                             # names of the routes it reads
+    memory: str = "memory"
+    max_bytes: int = 20 * 1024 ** 3                  # the largest file taken back
+
+
+@dataclass
 class Route:
     name: str
     prefix: str                                      # public path prefix, e.g. "/api/harness"
@@ -125,6 +134,7 @@ class Config:
     web_session: WebSessionConfig = field(default_factory=WebSessionConfig)
     profiles: ProfileRules = field(default_factory=ProfileRules)
     app: AppSettings = field(default_factory=AppSettings)
+    backup: BackupSettings = field(default_factory=BackupSettings)
     user_header: str = "X-Airanis-User"
     profile_header: str = "X-Airanis-Profile"
     name_header: str = "X-Airanis-User-Name"
@@ -177,6 +187,7 @@ def load(path: str | None = None, env: dict | None = None) -> Config:
         web_session=WebSessionConfig(**web, client_secret=env.get(web_secret, "") if web_secret else ""),
         profiles=ProfileRules(**data.get("profiles", {})),
         app=AppSettings(**data.get("app", {})),
+        backup=BackupSettings(**data.get("backup", {})),
         user_header=headers.get("user", Config.user_header),
         profile_header=headers.get("profile", Config.profile_header),
         name_header=headers.get("name", Config.name_header),
