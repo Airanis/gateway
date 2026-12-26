@@ -27,7 +27,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 from . import config as config_mod
 from . import extensions as extensions_mod
-from . import backup
+from . import backup, maintenance
 from .access import Access
 from .auth import Authenticator, Identity, KeySource
 from .config import PROFILES, Config, Route
@@ -80,7 +80,8 @@ def scoped_memory(user_id: str, name: str, groups: list[str] | None = None, shar
 
 
 def create_app(cfg: Config | None = None, keys: KeySource | None = None,
-               transport: httpx.AsyncBaseTransport | None = None, extensions: dict | None = None) -> FastAPI:
+               transport: httpx.AsyncBaseTransport | None = None, extensions: dict | None = None,
+               certificate=None) -> FastAPI:
     cfg = cfg or config_mod.load()
     T.configure(cfg.lang or None, cfg.texts_dirs or None)
     access = Access(cfg.access_settings)
@@ -175,6 +176,8 @@ def create_app(cfg: Config | None = None, keys: KeySource | None = None,
         if who.profile != "admin":
             raise HTTPException(403, T("route.forbidden"))
         return who
+
+    maintenance.install(app, cfg, admin, client, releases, **({"certificate": certificate} if certificate else {}))
 
     @app.get("/admin/access")
     async def cut_access(request: Request) -> dict:
